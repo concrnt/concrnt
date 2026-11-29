@@ -1,4 +1,4 @@
-FROM golang:latest AS core-builder
+FROM golang:1.27 AS core-builder
 WORKDIR /work
 
 ARG VERSION
@@ -10,10 +10,10 @@ RUN VERSION=${VERSION} \
  && BUILD_MACHINE=$(uname -srmo) \
  && BUILD_TIME=$(date) \
  && GO_VERSION=$(go version) \
- && go build -ldflags "-s -w -X main.version=${VERSION} -X \"main.buildMachine=${BUILD_MACHINE}\" -X \"main.buildTime=${BUILD_TIME}\" -X \"main.goVersion=${GO_VERSION}\"" -o concrnt ./cmd/concrnt
+ && CGO_ENABLED=0 go build -ldflags "-s -w -X main.version=${VERSION} -X \"main.buildMachine=${BUILD_MACHINE}\" -X \"main.buildTime=${BUILD_TIME}\" -X \"main.goVersion=${GO_VERSION}\"" -o concrnt ./cmd/concrnt
 
 # ---------------------------------
-FROM golang:latest AS cmd-builder
+FROM golang:1.27 AS cmd-builder
 WORKDIR /work
 
 ARG VERSION
@@ -25,20 +25,14 @@ RUN VERSION=${VERSION} \
  && BUILD_MACHINE=$(uname -srmo) \
  && BUILD_TIME=$(date) \
  && GO_VERSION=$(go version) \
- && go build -ldflags "-s -w -X main.version=${VERSION} -X \"main.buildMachine=${BUILD_MACHINE}\" -X \"main.buildTime=${BUILD_TIME}\" -X \"main.goVersion=${GO_VERSION}\"" -o conctl ./cmd/conctl
+ && CGO_ENABLED=0 go build -ldflags "-s -w -X main.version=${VERSION} -X \"main.buildMachine=${BUILD_MACHINE}\" -X \"main.buildTime=${BUILD_TIME}\" -X \"main.goVersion=${GO_VERSION}\"" -o conctl ./cmd/conctl
 
 
 # ---------------------------------
-FROM ubuntu:latest AS certificates
+FROM gcr.io/distroless/static-debian13
 
-RUN apt-get update && apt-get install -y ca-certificates
-
-# ---------------------------------
-FROM ubuntu:latest
-
-COPY --from=core-builder /work/concrnt /usr/local/bin
-COPY --from=cmd-builder /work/conctl /usr/local/bin
-COPY --from=certificates /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=core-builder /work/concrnt /usr/local/bin/
+COPY --from=cmd-builder /work/conctl /usr/local/bin/
 
 CMD ["concrnt"]
 
