@@ -788,6 +788,25 @@ func TestTimeoutMarksDomainOffline(t *testing.T) {
 	}
 }
 
+// The default resolver is this server itself: a failed loopback request must
+// not put it into the offline backoff, which would block every local lookup.
+func TestDefaultResolverIsNeverMarkedOffline(t *testing.T) {
+	t.Parallel()
+
+	const local = "local.test"
+	cl := New(local)
+
+	cl.markOffline(local)
+	cl.markOfflineIfTimeout(local, "testing", timeoutError{})
+
+	if !cl.IsOnline(local) {
+		t.Fatal("the default resolver must never be marked offline")
+	}
+	if hosts := cl.offlineHosts(); len(hosts) != 0 {
+		t.Fatalf("default resolver leaked into the offline list: %v", hosts)
+	}
+}
+
 func serveTestBatch(t *testing.T, handler http.Handler, w http.ResponseWriter, r *http.Request) {
 	t.Helper()
 
@@ -968,7 +987,7 @@ func TestGetServerNotConcrntServerStaysOnline(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	cl := New(domain)
+	cl := New("local.test")
 	cl.AddHostRemapping(domain, server.URL)
 
 	for i := 0; i < 2; i++ {
@@ -1012,7 +1031,7 @@ func TestGetServerServerErrorMarksOffline(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	cl := New(domain)
+	cl := New("local.test")
 	cl.AddHostRemapping(domain, server.URL)
 
 	_, err := cl.GetServer(context.Background(), domain, nil)
@@ -1088,7 +1107,7 @@ func TestHealthCheckRecoversNonConcrntHost(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	cl := New(domain)
+	cl := New("local.test")
 	cl.AddHostRemapping(domain, server.URL)
 	cl.markOffline(domain)
 	if cl.IsOnline(domain) {

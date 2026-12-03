@@ -201,6 +201,10 @@ func (c *Client) healthCheckDomain(ctx context.Context, domain string) error {
 }
 
 func (c *Client) markOffline(domain string) {
+	if domain == c.defaultResolver {
+		return
+	}
+
 	c.onlineMu.Lock()
 	defer c.onlineMu.Unlock()
 	if since, ok := c.plainHosts[domain]; ok && time.Since(since) < plainHostTTL {
