@@ -13,7 +13,6 @@ require (
 	github.com/cosmos/cosmos-sdk v0.55.2
 	github.com/cosmos/go-bip39 v1.0.0
 	github.com/ethereum/go-ethereum v1.17.11
-	github.com/go-yaml/yaml v2.1.0+incompatible
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674
 	github.com/labstack/echo-contrib/v5 v5.0.1
@@ -36,6 +35,7 @@ require (
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.48.0
 	go.opentelemetry.io/otel/sdk v1.48.0
 	go.opentelemetry.io/otel/trace v1.48.0
+	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/crypto v0.62.0
 	golang.org/x/mod v0.44.0
 	gorm.io/driver/postgres v1.6.3

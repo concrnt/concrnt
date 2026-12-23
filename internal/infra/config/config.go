@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 
-	"github.com/go-yaml/yaml"
+	"go.yaml.in/yaml/v4"
 
 	"github.com/concrnt/concrnt"
 	"github.com/concrnt/concrnt/impl/interop"

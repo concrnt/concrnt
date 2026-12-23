@@ -89,7 +89,7 @@ func RenderWellKnown(entries map[string]config.WellKnownEntry) (map[string]WellK
 				}
 				body = []byte(s)
 			} else {
-				b, err := json.Marshal(normalizeYAML(entry.Value))
+				b, err := json.Marshal(entry.Value)
 				if err != nil {
 					return nil, fmt.Errorf("well-known %q: %w", name, err)
 				}
@@ -102,31 +102,4 @@ func RenderWellKnown(entries map[string]config.WellKnownEntry) (map[string]WellK
 		docs[name] = doc
 	}
 	return docs, nil
-}
-
-// normalizeYAML converts the map[interface{}]interface{} trees produced by
-// go-yaml v2 into map[string]any so encoding/json can marshal them.
-func normalizeYAML(v any) any {
-	switch t := v.(type) {
-	case map[interface{}]interface{}:
-		m := make(map[string]any, len(t))
-		for k, val := range t {
-			m[fmt.Sprint(k)] = normalizeYAML(val)
-		}
-		return m
-	case map[string]any:
-		m := make(map[string]any, len(t))
-		for k, val := range t {
-			m[k] = normalizeYAML(val)
-		}
-		return m
-	case []any:
-		l := make([]any, len(t))
-		for i, val := range t {
-			l[i] = normalizeYAML(val)
-		}
-		return l
-	default:
-		return v
-	}
 }

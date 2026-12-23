@@ -34,10 +34,9 @@ func TestAdditionalWellKnownString(t *testing.T) {
 }
 
 func TestAdditionalWellKnownJSONFromYAMLMapping(t *testing.T) {
-	// go-yaml v2 decodes mappings as map[interface{}]interface{}
-	value := map[interface{}]interface{}{
-		"links": []interface{}{
-			map[interface{}]interface{}{"rel": "self", "href": "https://example.com/"},
+	value := map[string]any{
+		"links": []any{
+			map[string]any{"rel": "self", "href": "https://example.com/"},
 		},
 		"count": 1,
 	}
