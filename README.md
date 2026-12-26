@@ -138,8 +138,8 @@ present/rest (Echo handlers) -> usecase (business logic, interfaces for deps) ->
 - **`internal/worker`** — background loops: the realtime subscriber (leader/worker split
   across replicas) and `NotificationReactor` (Web Push, enabled when VAPID keys are
   configured).
-- **`policy/`** — the CIP-12 policy engine: policies are stacks of layers of statements
-  (`action`, glob `key`, boolean `Condition`, `emit`), folded with `UNSET`/`ALLOW`/`DENY`
+- **`policy/`** — the CIP-12 policy engine: policies are stacks of layers of entries
+  (glob `key`) holding statements (`action`, boolean `Condition`, `emit`), folded with `UNSET`/`ALLOW`/`DENY`
   combining logic.
 - **`chunkline/`** — the timeline data structure: a `Manifest` describes chunked,
   paginated timeline storage, and `Client` merges multiple remote timelines into a single

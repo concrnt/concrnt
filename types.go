@@ -36,6 +36,7 @@ type WellKnownConcrnt struct {
 
 type PolicyEntry struct {
 	URL      *string            `json:"url"`
+	Key      string             `json:"key,omitempty"`
 	Params   *map[string]any    `json:"params,omitempty"`
 	Defaults *map[string]string `json:"defaults,omitempty"`
 
