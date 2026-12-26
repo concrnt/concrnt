@@ -80,6 +80,7 @@ type PolicyDocument struct {
 }
 
 type EvaluationSet struct {
+	Key    string          `json:"key"`
 	Policy Policy          `json:"policy"`
 	Params *map[string]any `json:"params"`
 
@@ -95,7 +96,6 @@ type Policy struct {
 
 type Statement struct {
 	Action    string     `json:"action"`
-	Key       string     `json:"key,omitempty"`
 	Emit      Conclusion `json:"emit"`
 	Condition Expr       `json:"condition"`
 	Reason    *string    `json:"reason,omitempty"`
