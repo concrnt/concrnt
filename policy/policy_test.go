@@ -188,7 +188,6 @@ func TestEvaluateStackConcrntCallErrorFallsToDefault(t *testing.T) {
 		Statements: []Statement{
 			{
 				Action: "record:read",
-				Key:    "*",
 				Emit:   OK,
 				Condition: Expr{
 					Operator: "IsNotEmpty",
@@ -215,7 +214,7 @@ func TestEvaluateStackConcrntCallErrorFallsToDefault(t *testing.T) {
 
 	stack := PolicyStack{
 		{
-			{Policy: restrictPolicy},
+			{Key: "*", Policy: restrictPolicy},
 		},
 	}
 
@@ -246,6 +245,7 @@ func TestEvaluateStackErroredFallsBackToDefaults(t *testing.T) {
 	stack := PolicyStack{
 		{
 			{
+				Key:     "*",
 				Errored: true,
 				Policy: Policy{Defaults: map[string]Conclusion{
 					"read":  DENY,
@@ -277,7 +277,6 @@ func TestEvaluateStackAggregatesReasons(t *testing.T) {
 		Statements: []Statement{
 			{
 				Action:    "record:read",
-				Key:       "*",
 				Emit:      DENY,
 				Reason:    &reason,
 				Condition: Expr{Operator: "Const", Const: true},
@@ -287,7 +286,7 @@ func TestEvaluateStackAggregatesReasons(t *testing.T) {
 
 	stack := PolicyStack{
 		{
-			{Policy: denyPolicy},
+			{Key: "*", Policy: denyPolicy},
 		},
 	}
 
@@ -304,13 +303,13 @@ func TestEvaluateStackAggregatesReasons(t *testing.T) {
 func TestEvaluateStackOrderSemantics(t *testing.T) {
 	alwaysTrue := Expr{Operator: "IsNotEmpty", Args: []Expr{{Operator: "Const", Const: "x"}}}
 	emit := func(c Conclusion) Policy {
-		return Policy{Statements: []Statement{{Action: "record:read", Key: "*", Emit: c, Condition: alwaysTrue}}}
+		return Policy{Statements: []Statement{{Action: "record:read", Emit: c, Condition: alwaysTrue}}}
 	}
 
 	t.Run("weak ng on the ancestor loses to weak ok on self", func(t *testing.T) {
 		stack := PolicyStack{
-			{{Policy: emit(NG)}}, // ancestor (outer)
-			{{Policy: emit(OK)}}, // the resource itself (last)
+			{{Key: "*", Policy: emit(NG)}}, // ancestor (outer)
+			{{Key: "*", Policy: emit(OK)}}, // the resource itself (last)
 		}
 		conclusion, _, err := EvaluateStack(context.Background(), RequestContext{}, stack, "record:read", "cckv://owner/key")
 		assert.NoError(t, err)
@@ -319,11 +318,46 @@ func TestEvaluateStackOrderSemantics(t *testing.T) {
 
 	t.Run("strong deny on the outer layer beats allow on self", func(t *testing.T) {
 		stack := PolicyStack{
-			{{Policy: emit(DENY)}},  // global (first)
-			{{Policy: emit(ALLOW)}}, // the resource itself
+			{{Key: "*", Policy: emit(DENY)}},  // global (first)
+			{{Key: "*", Policy: emit(ALLOW)}}, // the resource itself
 		}
 		conclusion, _, err := EvaluateStack(context.Background(), RequestContext{}, stack, "record:read", "cckv://owner/key")
 		assert.NoError(t, err)
 		assert.Equal(t, DENY, conclusion)
 	})
+}
+
+// An entry only takes part in evaluating the keys its key covers: outside
+// of it neither its statements nor its defaults apply, whether or not its
+// policy could be resolved.
+func TestEvaluateStackEntryKeyScope(t *testing.T) {
+	denyRead := Policy{
+		Statements: []Statement{{Action: "record:read", Emit: DENY, Condition: Expr{Operator: "Const", Const: true}}},
+		Defaults:   map[string]Conclusion{"record:delete": NG},
+	}
+
+	for _, errored := range []bool{false, true} {
+		stack := PolicyStack{
+			{
+				{Key: "cckv://owner/timeline/*", Policy: denyRead, Errored: errored},
+			},
+		}
+
+		conclusion, _, err := EvaluateStack(context.Background(), RequestContext{}, stack, "record:delete", "cckv://owner/timeline/item")
+		assert.NoError(t, err)
+		assert.Equal(t, NG, conclusion)
+
+		conclusion, _, err = EvaluateStack(context.Background(), RequestContext{}, stack, "record:delete", "cckv://owner/timeline")
+		assert.NoError(t, err)
+		assert.Equal(t, UNSET, conclusion)
+
+		conclusion, _, err = EvaluateStack(context.Background(), RequestContext{}, stack, "record:read", "cckv://owner/timeline")
+		assert.NoError(t, err)
+		assert.Equal(t, UNSET, conclusion)
+	}
+
+	stack := PolicyStack{{{Key: "cckv://owner/timeline/*", Policy: denyRead}}}
+	conclusion, _, err := EvaluateStack(context.Background(), RequestContext{}, stack, "record:read", "cckv://owner/timeline/item")
+	assert.NoError(t, err)
+	assert.Equal(t, DENY, conclusion)
 }

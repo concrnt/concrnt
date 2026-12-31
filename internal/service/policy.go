@@ -84,14 +84,14 @@ func (s *PolicyService) ResolvePolicyURL(ctx context.Context, policyURL string) 
 
 	cached, found := s.cache.Get(policyURL)
 	if found {
-		var policy20251223 policy.Policy
-		err := json.Unmarshal(cached.([]byte), &policy20251223)
+		var policy20261226 policy.Policy
+		err := json.Unmarshal(cached.([]byte), &policy20261226)
 		if err != nil {
 			span.RecordError(err)
 			s.cache.Delete(policyURL) // remove corrupted cache
 			return policy.Policy{}, err
 		}
-		return policy20251223, nil
+		return policy20261226, nil
 	}
 
 	resp, err := http.Get(policyURL)
@@ -109,7 +109,7 @@ func (s *PolicyService) ResolvePolicyURL(ctx context.Context, policyURL string) 
 		return policy.Policy{}, err
 	}
 
-	policyAny, ok := policyDoc.Versions["2025-12-23"]
+	policyAny, ok := policyDoc.Versions["2026-12-26"]
 	if !ok {
 		return policy.Policy{}, fmt.Errorf("unsupported policy version in %s", policyURL)
 	}
@@ -120,8 +120,8 @@ func (s *PolicyService) ResolvePolicyURL(ctx context.Context, policyURL string) 
 		return policy.Policy{}, err
 	}
 
-	var policy20251223 policy.Policy
-	err = json.Unmarshal(policyBytes, &policy20251223)
+	var policy20261226 policy.Policy
+	err = json.Unmarshal(policyBytes, &policy20261226)
 	if err != nil {
 		span.RecordError(err)
 		return policy.Policy{}, err
@@ -129,7 +129,7 @@ func (s *PolicyService) ResolvePolicyURL(ctx context.Context, policyURL string) 
 
 	s.cache.Set(policyURL, policyBytes, cache.DefaultExpiration)
 
-	return policy20251223, nil
+	return policy20261226, nil
 }
 
 func (s *PolicyService) resolvePolicyStack(ctx context.Context, stack []concrnt.Policy) (policy.PolicyStack, error) {
@@ -139,9 +139,9 @@ func (s *PolicyService) resolvePolicyStack(ctx context.Context, stack []concrnt.
 	// CIP-12 §5.3: a virtual parent (the declaring resource's distribution
 	// destinations) forms its own layer inserted immediately before the layer
 	// that declares it — one layer per hierarchy level, never merged into an
-	// ancestor's. Its Source is the declaring layer's parent path, so the
-	// referenced policy's relative keys ('.', '*', './*') rewrite to a prefix
-	// that matches the evaluated record key.
+	// ancestor's. Its Source is the declaring layer's parent path, so its
+	// entries' relative keys ('.', '*', './*') rewrite to a prefix that
+	// matches the evaluated record key.
 	resolved := make([]concrnt.Policy, 0, len(stack))
 	for _, layer := range stack {
 		if layer.VirtualParents != nil && len(*layer.VirtualParents) > 0 {
@@ -188,8 +188,18 @@ func (s *PolicyService) resolvePolicyStack(ctx context.Context, stack []concrnt.
 		policyLayer := []policy.EvaluationSet{}
 		for _, p := range layer.Entries {
 
+			key := p.Key
+			switch p.Key {
+			case ".": // this only
+				key = layer.Source
+			case "", "*": // this and all children
+				key = layer.Source + "*"
+			case "./*": // all children but not this
+				key = layer.Source + "/*"
+			}
+
 			if p.Errored {
-				policyLayer = append(policyLayer, erroredEvaluationSet(p))
+				policyLayer = append(policyLayer, erroredEvaluationSet(p, key))
 				continue
 			}
 
@@ -198,19 +208,8 @@ func (s *PolicyService) resolvePolicyStack(ctx context.Context, stack []concrnt.
 				if err != nil {
 					span.RecordError(err)
 					// mark this layer has errored policy
-					policyLayer = append(policyLayer, erroredEvaluationSet(p))
+					policyLayer = append(policyLayer, erroredEvaluationSet(p, key))
 					continue
-				}
-
-				for i := range pol.Statements {
-					switch pol.Statements[i].Key {
-					case ".": // this only
-						pol.Statements[i].Key = layer.Source
-					case "", "*": // this and all children
-						pol.Statements[i].Key = layer.Source + "*"
-					case "./*": // all children but not this
-						pol.Statements[i].Key = layer.Source + "/*"
-					}
 				}
 
 				// Entry-level defaults override the resolved policy's own,
@@ -226,6 +225,7 @@ func (s *PolicyService) resolvePolicyStack(ctx context.Context, stack []concrnt.
 				}
 
 				policyLayer = append(policyLayer, policy.EvaluationSet{
+					Key:    key,
 					Policy: pol,
 					Params: p.Params,
 				})
@@ -253,10 +253,12 @@ func entryDefaults(p concrnt.PolicyEntry) map[string]policy.Conclusion {
 
 // erroredEvaluationSet marks an unresolvable policy entry for evaluation:
 // EvaluateStack folds it to the entry's declared default conclusion (or
-// UNSET when the entry declares none), letting policy authors choose
-// fail-open vs fail-closed per action instead of erroring out entirely.
-func erroredEvaluationSet(p concrnt.PolicyEntry) policy.EvaluationSet {
+// UNSET when the entry declares none) within the entry's key, letting policy
+// authors choose fail-open vs fail-closed per action instead of erroring out
+// entirely.
+func erroredEvaluationSet(p concrnt.PolicyEntry, key string) policy.EvaluationSet {
 	return policy.EvaluationSet{
+		Key:     key,
 		Errored: true,
 		Policy:  policy.Policy{Defaults: entryDefaults(p)},
 	}
@@ -269,6 +271,7 @@ func (s *PolicyService) Eval(ctx context.Context, req policy.RequestContext, sta
 	var policyStack policy.PolicyStack
 	policyStack = append(policyStack, []policy.EvaluationSet{
 		{
+			Key:    "*",
 			Policy: s.globalPolicy,
 		},
 	})

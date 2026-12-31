@@ -319,15 +319,15 @@ func TestGlobalPolicyAllowsRemoteCreateWhenDescendantPolicyAllows(t *testing.T) 
 		},
 		policy.PolicyStack{
 			{
-				{Policy: GetGlobalPolicy()},
+				{Key: "*", Policy: GetGlobalPolicy()},
 			},
 			{
 				{
+					Key: "cckv://con1localrequester/open/*",
 					Policy: policy.Policy{
 						Statements: []policy.Statement{
 							{
 								Action:    "record:create",
-								Key:       "cckv://con1localrequester/open/*",
 								Emit:      policy.ALLOW,
 								Condition: policy.Expr{Operator: "Const", Const: true},
 							},
@@ -368,16 +368,16 @@ func TestGlobalPolicyDeniesRemoteCreateWithoutDescendantPolicyAllow(t *testing.T
 		},
 		policy.PolicyStack{
 			{
-				{Policy: GetGlobalPolicy()},
+				{Key: "*", Policy: GetGlobalPolicy()},
 			},
 			{
 				{
+					Key: "cckv://con1localrequester/open/*",
 					Policy: policy.Policy{
 						Statements: []policy.Statement{
 							{
 								// record:readの許可はrecord:createには効かないことを確認する。
 								Action:    "record:read",
-								Key:       "cckv://con1localrequester/open/*",
 								Emit:      policy.ALLOW,
 								Condition: policy.Expr{Operator: "Const", Const: true},
 							},

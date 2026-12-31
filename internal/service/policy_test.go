@@ -46,3 +46,43 @@ func TestResolvePolicyStackVirtualParentPlacement(t *testing.T) {
 		assert.Len(t, result[2], 0)
 	}
 }
+
+// CIP-12 §5.2: an entry's relative key is resolved against the resource the
+// policy is attached to, and stays known when the referenced policy can't be
+// resolved, so the entry's defaults apply to exactly that scope.
+func TestResolvePolicyStackEntryKey(t *testing.T) {
+	s := NewPolicyService(policy.Policy{}, GlobalParameters{}, client.New("example.com"))
+
+	unreachable := ":::not-a-url"
+	defaults := map[string]string{"record:read": "ng"}
+	stack := []concrnt.Policy{
+		{
+			Source: "cckv://con1owner/timeline",
+			Entries: []concrnt.PolicyEntry{
+				{URL: &unreachable, Key: ".", Defaults: &defaults},
+				{URL: &unreachable, Key: "./*"},
+				{URL: &unreachable, Key: "*"},
+				{URL: &unreachable},
+				{URL: &unreachable, Key: "cckv://con1owner/elsewhere/*"},
+			},
+		},
+	}
+
+	result, err := s.resolvePolicyStack(context.Background(), stack)
+	assert.NoError(t, err)
+	if assert.Len(t, result, 1) && assert.Len(t, result[0], 5) {
+		keys := []string{}
+		for _, set := range result[0] {
+			assert.True(t, set.Errored)
+			keys = append(keys, set.Key)
+		}
+		assert.Equal(t, []string{
+			"cckv://con1owner/timeline",
+			"cckv://con1owner/timeline/*",
+			"cckv://con1owner/timeline*",
+			"cckv://con1owner/timeline*",
+			"cckv://con1owner/elsewhere/*",
+		}, keys)
+		assert.Equal(t, map[string]policy.Conclusion{"record:read": policy.NG}, result[0][0].Policy.Defaults)
+	}
+}

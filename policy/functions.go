@@ -26,6 +26,11 @@ func EvaluateStack(ctx context.Context, req RequestContext, stack PolicyStack, a
 		layerReason := ""
 		for _, evalSet := range layer {
 
+			matched, _ := regexp.MatchString("^"+strings.ReplaceAll(regexp.QuoteMeta(evalSet.Key), "\\*", ".*")+"$", key)
+			if !matched {
+				continue
+			}
+
 			dflt := UNSET
 			if evalSet.Policy.Defaults != nil {
 				defaults := evalSet.Policy.Defaults
@@ -45,7 +50,7 @@ func EvaluateStack(ctx context.Context, req RequestContext, stack PolicyStack, a
 				reqCtx.Params = *evalSet.Params
 			}
 
-			result, evalReason, err := EvaluatePolicy(ctx, evalSet.Policy, reqCtx, action, key)
+			result, evalReason, err := EvaluatePolicy(ctx, evalSet.Policy, reqCtx, action)
 			if err != nil {
 				span.RecordError(err)
 				return UNSET, reason, err
@@ -76,31 +81,18 @@ func EvaluateStack(ctx context.Context, req RequestContext, stack PolicyStack, a
 	return conclusion, reason, nil
 }
 
-func EvaluatePolicy(ctx context.Context, policy Policy, req RequestContext, action string, key string) (Conclusion, string, error) {
+func EvaluatePolicy(ctx context.Context, policy Policy, req RequestContext, action string) (Conclusion, string, error) {
 	ctx, span := tracer.Start(ctx, "Policy.EvaluatePolicy")
 	defer span.End()
 
 	reason := ""
 
-	statements := make([]Statement, 0)
-	for _, stmt := range policy.Statements {
-		if stmt.Action == action {
-			//regexKey := strings.ReplaceAll(stmt.Key, "*", ".*")
-			regexKey := "^" + strings.ReplaceAll(regexp.QuoteMeta(stmt.Key), "\\*", ".*") + "$"
-			matched, err := regexp.MatchString(regexKey, key)
-			if err != nil {
-				span.RecordError(err)
-				continue
-			}
-			if !matched {
-				continue
-			}
-			statements = append(statements, stmt)
-		}
-	}
-
 	conclusion := UNSET
-	for _, stmt := range statements {
+	for _, stmt := range policy.Statements {
+		if stmt.Action != action {
+			continue
+		}
+
 		evalResult, err := Eval(ctx, req, stmt.Condition)
 		if err != nil {
 			span.RecordError(err)
